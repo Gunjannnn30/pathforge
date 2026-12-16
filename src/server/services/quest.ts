@@ -1,25 +1,40 @@
-
 /**
  * Quest system: converts learning goals into actionable missions.
  *
- * Quest types: daily, weekly, roadmap, personalized. Objectives are stored as
- * structured JSON so progress can be validated server-side against real
- * learning events.
+ * Objectives are stored as structured JSON on `QuestDefinition` and progress is
+ * only ever advanced by validated learning events on the server. A quest
+ * objective with an empty target means "any concept" (used by daily quests).
  */
 
-import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "@/lib/errors";
-import { processLearningEvent } from "./reward";
+import { awardXP } from "./reward";
 
 export type QuestType = "DAILY" | "WEEKLY" | "ROADMAP" | "PERSONALIZED";
 export type QuestStatus = "ACTIVE" | "COMPLETED" | "DISMISSED" | "EXPIRED";
 
+export type ObjectiveKind =
+  | "lesson"
+  | "assessment"
+  | "challenge"
+  | "milestone"
+  | "review"
+  | "roadmap"
+  | "boss";
+
 export interface QuestObjective {
-  kind: "lesson" | "assessment" | "challenge" | "milestone" | "review" | "roadmap";
-  target: string; // concept/skill-node id or roadmap id
+  kind: ObjectiveKind;
+  target: string; // skill node id or slug; "" means any
   count: number;
   conceptId?: string;
+}
+
+export interface QuestObjectiveProgress {
+  kind: string;
+  target: string;
+  count: number;
+  current: number;
+  completed: boolean;
 }
 
 export interface QuestWithProgress {
@@ -34,43 +49,43 @@ export interface QuestWithProgress {
   startedAt: Date;
   completedAt: Date | null;
   expiresAt: Date | null;
-  reason?: string; // why this quest was recommended (personalized)
+  reason?: string;
 }
 
-/** Progress toward a single objective. */
-export interface QuestObjectiveProgress {
-  kind: string;
-  target: string;
-  count: number;
-  current: number;
-  completed: boolean;
+export interface QuestSignal {
+  kind: ObjectiveKind;
+  targetId?: string | null;
+  targetSlug?: string | null;
 }
 
-/**
- * List active quests for a user, with computed progress. Optional roadmapId
- * filters to roadmap-specific quests.
- */
-export async function listUserQuests(
-  userId: string,
-  opts: { roadmapId?: string; includeDismissed?: boolean } = {},
-): Promise<QuestWithProgress[]> {
-  const { roadmapId, includeDismissed = false } = opts;
+function localDateString(at: Date, timezone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(at);
+  const get = (name: string) => parts.find((p) => p.type === name)?.value ?? "01";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
 
-  const userQuests = await prisma.userQuest.findMany({
-    where: {
-      userId,
-      status: includeDismissed
-        ? undefined
-        : { in: ["ACTIVE", "COMPLETED"] as QuestStatus[] },
-      ...(roadmapId ? { quest: { roadmapId } } : {}),
-    },
-    include: { quest: true },
-    orderBy: [{ startedAt: "desc" }],
-  });
-
-  return Promise.all(
-    userQuests.map((uq) => buildQuestWithProgress(uq)),
+/** ISO week key, e.g. 2026-W51, in the learner's timezone. */
+function weekKey(at: Date, timezone: string): string {
+  const local = new Date(`${localDateString(at, timezone)}T00:00:00Z`);
+  const day = local.getUTCDay() || 7;
+  local.setUTCDate(local.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(local.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(
+    ((local.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7,
   );
+  return `${local.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+function endOfLocalDay(at: Date, timezone: string): Date {
+  const today = localDateString(at, timezone);
+  const tomorrow = new Date(`${today}T00:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  return tomorrow;
 }
 
 async function buildQuestWithProgress(
@@ -93,8 +108,6 @@ async function buildQuestWithProgress(
     };
   });
 
-  const completed = objectiveProgress.every((o) => o.completed);
-
   return {
     id: uq.id,
     slug: uq.quest.slug,
@@ -111,15 +124,87 @@ async function buildQuestWithProgress(
   };
 }
 
-/**
- * Activate (or return existing) roadmap quests for a user who has enrolled in
- * a roadmap. Creates introductory/core/practice/revision/capstone quests from
- * the roadmap's quest definitions.
- */
-export async function activateRoadmapQuests(
+export async function listUserQuests(
   userId: string,
-  roadmapId: string,
-) {
+  opts: { roadmapId?: string; includeDismissed?: boolean } = {},
+): Promise<QuestWithProgress[]> {
+  const { roadmapId, includeDismissed = false } = opts;
+
+  const userQuests = await prisma.userQuest.findMany({
+    where: {
+      userId,
+      status: includeDismissed
+        ? undefined
+        : { in: ["ACTIVE", "COMPLETED"] as QuestStatus[] },
+      ...(roadmapId ? { quest: { roadmapId } } : {}),
+    },
+    include: { quest: true },
+    orderBy: [{ startedAt: "desc" }],
+  });
+
+  return Promise.all(userQuests.map((uq) => buildQuestWithProgress(uq)));
+}
+
+/**
+ * Activate the daily (and weekly) quest instances that are due for this
+ * learner. Idempotent per period: one instance per definition per day/week.
+ */
+export async function ensureRotatingQuests(userId: string, at = new Date()) {
+  const profile = await prisma.userGameProfile.findUnique({
+    where: { userId },
+    select: { timezone: true },
+  });
+  const timezone = profile?.timezone ?? "UTC";
+
+  const [dailyDefs, weeklyDefs] = await Promise.all([
+    prisma.questDefinition.findMany({
+      where: { questType: "DAILY", isActive: true, roadmapId: null },
+    }),
+    prisma.questDefinition.findMany({
+      where: { questType: "WEEKLY", isActive: true, roadmapId: null },
+    }),
+  ]);
+
+  const dayKey = localDateString(at, timezone);
+  const week = weekKey(at, timezone);
+
+  for (const [defs, periodKey, expiresAt] of [
+    [dailyDefs, dayKey, endOfLocalDay(at, timezone)] as const,
+    [weeklyDefs, week, null] as const,
+  ]) {
+    for (const definition of defs) {
+      // One instance per definition per period: the compound unique key makes
+      // this idempotent without relying on a failed insert.
+      await prisma.userQuest.upsert({
+        where: {
+          userId_questId_periodKey: {
+            userId,
+            questId: definition.id,
+            periodKey,
+          },
+        },
+        create: {
+          userId,
+          questId: definition.id,
+          status: "ACTIVE",
+          progressData: {},
+          startedAt: at,
+          expiresAt,
+          periodKey,
+        },
+        update: {},
+      });
+    }
+  }
+
+  // Retire instances whose window has closed without completion.
+  await prisma.userQuest.updateMany({
+    where: { userId, status: "ACTIVE", expiresAt: { lt: at } },
+    data: { status: "EXPIRED" },
+  });
+}
+
+export async function activateRoadmapQuests(userId: string, roadmapId: string) {
   const quests = await prisma.questDefinition.findMany({
     where: { roadmapId, isActive: true },
   });
@@ -127,93 +212,106 @@ export async function activateRoadmapQuests(
   const activated: import("@prisma/client").UserQuest[] = [];
   for (const q of quests) {
     const existing = await prisma.userQuest.findFirst({
-      where: { userId, questId: q.id },
+      where: { userId, questId: q.id, periodKey: null },
     });
     if (existing) {
       activated.push(existing);
       continue;
     }
-    const created = await prisma.userQuest.create({
-      data: {
-        userId,
-        questId: q.id,
-        status: "ACTIVE",
-        progressData: {},
-        startedAt: new Date(),
-        expiresAt: q.expiresAt,
-      },
-    });
-    activated.push(created);
+    try {
+      const created = await prisma.userQuest.create({
+        data: {
+          userId,
+          questId: q.id,
+          status: "ACTIVE",
+          progressData: {},
+          startedAt: new Date(),
+          expiresAt: q.expiresAt,
+        },
+      });
+      activated.push(created);
+    } catch {
+      // Raced with another activation; ignore.
+    }
   }
   return activated;
 }
 
-/**
- * Record progress toward a quest objective. Validated server-side: only counts
- * real completed learning events. Returns the updated quest if it became
- * complete (so the caller can award XP).
- */
-export async function recordQuestProgress(
-  userId: string,
-  questId: string,
-  objectiveKind: string,
-  targetId: string,
-) {
-  const userQuest = await prisma.userQuest.findUnique({
-    where: { id: questId },
-    include: { quest: true },
-  });
-  if (!userQuest || userQuest.userId !== userId) {
-    throw notFound("Quest not found.");
-  }
-  if (userQuest.status !== "ACTIVE") return userQuest;
-
-  const objectives = (userQuest.quest.objectives as unknown as QuestObjective[]) ?? [];
-  const matching = objectives.find(
-    (o) => o.kind === objectiveKind && o.target === targetId,
-  );
-  if (!matching) return userQuest; // objective not part of this quest
-
-  const key = `${objectiveKind}:${targetId}`;
-  const progressData = (userQuest.progressData as Record<string, number>) ?? {};
-  const current = progressData[key] ?? 0;
-  if (current >= matching.count) return userQuest; // already complete
-
-  progressData[key] = current + 1;
-
-  const updated = await prisma.userQuest.update({
-    where: { id: questId },
-    data: { progressData },
-    include: { quest: true },
-  });
-
-  const allComplete = objectives.every((o) => {
-    const k = `${o.kind}:${o.target}`;
-    return (progressData[k] ?? 0) >= o.count;
-  });
-
-  if (allComplete && updated.status !== "COMPLETED") {
-    const completed = await prisma.userQuest.update({
-      where: { id: questId },
-      data: { status: "COMPLETED", completedAt: new Date() },
-    });
-    // Award quest XP exactly once.
-    await processLearningEvent({
-      userId,
-      eventType: "quest_complete",
-      eventId: `quest-${questId}-${userId}`,
-      reason: `Completed quest: ${userQuest.quest.title}`,
-      questId: completed.id,
-    });
-    return completed;
-  }
-  return updated;
+function objectiveMatches(obj: QuestObjective, signal: QuestSignal): boolean {
+  if (obj.kind !== signal.kind) return false;
+  if (!obj.target) return true; // "" = any concept
+  if (signal.targetId && obj.target === signal.targetId) return true;
+  if (signal.targetSlug && obj.target === signal.targetSlug) return true;
+  return false;
 }
 
-export async function dismissUserQuest(
-  userId: string,
-  questId: string,
-) {
+/**
+ * Advance every active quest whose objectives match a validated learning
+ * event. Returns the quests that changed and the ones that just completed.
+ */
+export async function advanceQuests(userId: string, signal: QuestSignal) {
+  const active = await prisma.userQuest.findMany({
+    where: { userId, status: "ACTIVE" },
+    include: { quest: true },
+  });
+
+  const updated: QuestWithProgress[] = [];
+  const completed: QuestWithProgress[] = [];
+
+  for (const uq of active) {
+    const objectives = (uq.quest.objectives as unknown as QuestObjective[]) ?? [];
+    const matching = objectives.filter((o) => objectiveMatches(o, signal));
+    if (matching.length === 0) continue;
+
+    const progressData = (uq.progressData as Record<string, number>) ?? {};
+    let changed = false;
+    for (const objective of matching) {
+      const key = `${objective.kind}:${objective.target}`;
+      const current = progressData[key] ?? 0;
+      if (current >= objective.count) continue;
+      progressData[key] = current + 1;
+      changed = true;
+    }
+    if (!changed) continue;
+
+    const allComplete = objectives.every((o) => {
+      const key = `${o.kind}:${o.target}`;
+      return (progressData[key] ?? 0) >= o.count;
+    });
+
+    const saved = await prisma.userQuest.update({
+      where: { id: uq.id },
+      data: {
+        progressData,
+        ...(allComplete ? { status: "COMPLETED", completedAt: new Date() } : {}),
+      },
+      include: { quest: true },
+    });
+
+    if (allComplete) {
+      await awardXP({
+        userId,
+        eventType: "quest_complete",
+        eventId: `quest-${saved.id}`,
+        reason: `Completed quest: ${saved.quest.title}`,
+        questId: saved.id,
+      });
+    }
+
+    const view = await buildQuestWithProgress(saved);
+    updated.push(view);
+    if (allComplete) completed.push(view);
+  }
+
+  return { updated, completed };
+}
+
+export async function dismissUserQuest(userId: string, questId: string) {
+  const quest = await prisma.userQuest.findFirst({
+    where: { id: questId, userId },
+    select: { id: true },
+  });
+  if (!quest) throw notFound("Quest not found.");
   return prisma.userQuest.update({
     where: { id: questId },
     data: { status: "DISMISSED" },
@@ -222,33 +320,38 @@ export async function dismissUserQuest(
 }
 
 /**
- * Generate a personalized quest recommendation based on the user's actual
- * progress. Returns null if there is nothing useful to recommend.
+ * A personalized recommendation built from the learner's own evidence:
+ * a due review first, then the next available node in an active roadmap.
  */
 export async function recommendPersonalizedQuest(userId: string) {
-  // Find skill nodes in progress that have evidence but aren't mastered.
-  const inProgress = await prisma.userSkillProgress.findMany({
-    where: { userId, status: { in: ["in_progress", "practiced", "review_due"] } },
+  const { getReviewQueue } = await import("./mastery");
+  const queue = await getReviewQueue(userId, 1);
+  if (queue.length > 0) {
+    const due = queue[0]!;
+    return {
+      skillNodeId: due.skillNodeId,
+      title: `Review: ${due.title}`,
+      description: `Your evidence for "${due.title}" is ready to be refreshed. A short review keeps it solid.`,
+      reason: "Spaced review",
+      href: `/topics/${due.skillNodeId}?review=1`,
+    };
+  }
+
+  const inProgress = await prisma.userSkillProgress.findFirst({
+    where: { userId, status: { in: ["in_progress", "practiced", "discovered"] } },
+    orderBy: { updatedAt: "desc" },
     include: { skillNode: { select: { id: true, title: true, roadmapId: true } } },
-    take: 5,
   });
 
-  for (const p of inProgress) {
-    const node = p.skillNode!;
-    const hasReviewDue = p.status === "review_due";
-    if (hasReviewDue) {
-      return {
-        slug: `review-${node.id}`,
-        title: `Review: ${node.title}`,
-        description: `Your understanding of "${node.title}" is due for review. Revisit it to keep the knowledge fresh.`,
-        questType: "PERSONALIZED" as const,
-        rewardXp: 10,
-        objectives: [{ kind: "review", target: node.id, count: 1 }],
-        reason: `Review due for ${node.title}`,
-      };
-    }
+  if (inProgress) {
+    return {
+      skillNodeId: inProgress.skillNodeId,
+      title: `Continue: ${inProgress.skillNode.title}`,
+      description: `You are partway through "${inProgress.skillNode.title}". The next activity moves it forward.`,
+      reason: "In progress",
+      href: `/topics/${inProgress.skillNodeId}`,
+    };
   }
 
   return null;
 }
-

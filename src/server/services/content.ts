@@ -250,6 +250,7 @@ export interface SubmitAssessmentResult {
   score: number;
   passed: boolean;
   feedback: string;
+  questionFeedback: Record<string, { correct: boolean; explanation: string | null }>;
 }
 export async function submitAssessment(
   userId: string,
