@@ -1,83 +1,62 @@
-# Pathforge — Reward Rules, XP Economy & Progression
+# Pathforge — Reward Rules, XP Economy & Progression Logic
 
-This document describes the gamification reward system implemented in Pathforge
-(MVP, sections 1-19 of the design). It is the authoritative reference for the
-XP economy, progression logic, database migrations, implemented features, test
-commands, and known limitations.
+This document covers the reward rules, the XP economy, progression logic, the
+database migrations, what is implemented, how to run the tests, and the known
+limitations. It is the reference for the gamification layer.
 
----
-
-## Core principle
-
-**Reward demonstrated learning, not merely activity.** Every XP award is
-generated server-side from a validated educational event. The client can never
-submit arbitrary XP, and no event is rewarded more than once.
+**Core principle: reward demonstrated learning, not merely activity.** Every
+award is generated server-side from a validated educational event. The client
+never submits an XP amount, a level, or a mastery tier.
 
 ---
 
-## Data model extensions (prisma/schema.prisma)
+## 1. Reward rules
 
-New models added to the existing schema (see `prisma/migrations/`):
+| Event | XP | Awarded when |
+|---|---|---|
+| `lesson_complete` | lesson `xpReward` (default 10) | A `LessonCompletion` row exists for the learner |
+| `assessment_pass` | assessment `xpReward` (default 15) | A passing `AssessmentAttempt` exists, once per assessment |
+| `boss_pass` | 50 | The assessment is a boss and the attempt passed |
+| `challenge_pass` | challenge `xpReward` (default 20) | A `ChallengeAttempt` with result `PASS`, once per challenge |
+| `milestone_complete` | milestone `xpReward` (default 30) | The milestone completion is approved |
+| `quest_complete` | quest `rewardXp` (default 10) | The `UserQuest` reached `COMPLETED`, once per instance |
+| `review_session` | 10 | A review session is recorded, once per node per key |
+| `achievement_unlocked` | achievement `rewardXp` | Criteria met, once per achievement |
+| `roadmap_complete` | roadmap `xpMilestoneReward` (default 200) | Every published node in the roadmap is demonstrated |
 
-| Model | Purpose |
-|-------|---------|
-| `UserGameProfile` | Persistent learner profile: level, totalXP, streak, cosmetics |
-| `XPTransaction` | Auditable, idempotent XP award ledger (`eventId` unique) |
-| `AchievementDefinition` | Achievement unlock criteria + reward config |
-| `UserAchievement` | Achievements earned by a user (once each) |
-| `QuestDefinition` | Quest templates (daily/weekly/roadmap/personalized) |
-| `UserQuest` | A user's quest instances and progress |
-| `Challenge` | Dungeon/boss practice challenges |
-| `ChallengeAttempt` | Challenge attempts with results and feedback |
-| `UserMasteryEvidence` | Evidence records behind mastery tiers |
-| `UserStreakRecord` | Per-day qualifying activity records |
-| `CosmeticItem` | Optional cosmetic items |
-| `UserCosmeticInventory` | Owned cosmetics |
-| `SeasonalEvent` | Time-limited learning events |
-| `UserSkillProgress` | Per-skill-node progress/status/tier |
+Values are read server-side from `XP_POLICY` (`src/server/services/reward.ts`)
+and from the content record, which takes precedence for content-backed events.
+Administrators change the policy in one place.
 
-Existing models reused: `User`, `Roadmap`, `SkillNode`, `Lesson`,
-`LessonCompletion`, `Assessment`, `AssessmentAttempt`, `Project`,
-`ProjectMilestone`, `ProjectMilestoneCompletion`, `UserSettings`, `Session`.
+### Anti-exploitation rules
 
-Key constraints: `XPTransaction.eventId` is `@unique` (idempotency key);
-`UserAchievement(userId, achievementId)` and
-`UserStreakRecord(userId, localDate)` are unique; reward assignment and
-progression updates run inside `prisma.$transaction`.
-
----
-
-## XP policy (configurable)
-
-Defined in `src/server/services/reward.ts` as `XP_POLICY`. Administrators can
-edit these values; they are read server-side only.
-
-| Event | XP |
-|-------|-----|
-| lesson_complete | 10 |
-| assessment_pass | 15 |
-| challenge_pass | 20 |
-| boss_pass | 50 |
-| milestone_complete | 30 |
-| quest_complete | 10 |
-| review_session | 10 |
-| roadmap_complete | 200 (roadmap's `xpMilestoneReward` if set) |
-
-For content-backed events (lesson, assessment, challenge, milestone), the
-stored `xpReward` on the content record takes precedence over the policy
-default.
+- **Idempotency.** Every `XPTransaction` carries a unique `eventId`. Replaying a
+  request returns the original award instead of creating a second one.
+- **Server-resolved amounts.** A client-supplied `amount` is ignored; the amount
+  comes from policy or the content record.
+- **Eligibility is re-checked** against the domain row (completion, attempt,
+  approved milestone) before an award.
+- **Once per item.** Assessments, challenges, quests, achievements, and roadmaps
+  award at most once each, enforced by the ledger plus unique constraints.
+- **Zero-amount ledger rows.** Ineligible attempts are recorded with amount 0 so
+  they are auditable and cannot be retried for a different outcome.
+- **No penalties.** A failed attempt writes feedback and no XP. Nothing is
+  subtracted, and progress is never reset.
+- **Time is not rewarded.** Only outcomes are. Opening a page awards nothing.
 
 ---
 
-## Level system
+## 2. XP economy and levels
 
 - Level 1 starts at 0 XP.
 - Cumulative XP to reach level `L`: `floor(60 * (L-1)^1.4)`.
-- `levelForXP(totalXP)` returns the highest reachable level.
-- Progression ranks (game labels, not certifications):
+- `levelForXP(totalXP)` returns the highest reachable level; the profile's level
+  is recomputed on every award, so it can never drift.
+
+Ranks are Pathforge progression labels, not professional certification:
 
 | Level | Rank |
-|-------|------|
+|---|---|
 | 1 | Initiate |
 | 5 | Explorer |
 | 10 | Apprentice |
@@ -87,120 +66,171 @@ default.
 | 75 | Master |
 | 100 | Grandmaster |
 
-The server computes level from totalXP; the client never submits a level.
+The curve is deliberately gradual: a single lesson cannot level a learner up,
+and the early levels are the only ones that move quickly.
 
 ---
 
-## Anti-exploitation rules
+## 3. Progression logic
 
-- Idempotency key (`eventId`) on every `XPTransaction` — replaying the same key
-  returns the original award, never a duplicate.
-- Client-submitted `amount` is ignored; the server resolves the amount from
-  policy/content and validates eligibility.
-- Lesson XP requires a real `LessonCompletion` record.
-- Assessment/challenge/milestone/quest XP awarded once per item.
-- Zero-amount transactions are still recorded (auditable, non-retryable).
-- Failed attempts produce feedback without awarding the completion reward and
-  without penalty.
-- Time spent is not rewarded; only demonstrated outcomes are.
+### The loop
+
+`src/server/services/learning.ts` is the single path for every activity:
+
+1. Validate the event and write the domain row (completion, attempt, submission).
+2. Record mastery evidence for the skill node.
+3. Recompute the node's tier, status, and review window.
+4. Advance matching quest objectives; complete and pay out finished quests.
+5. Award XP exactly once.
+6. Evaluate achievements and unlock any whose criteria are now met.
+7. Recompute roadmap progress and award the roadmap milestone when complete.
+8. Return one reward summary: XP, level, streak, mastery change, quest progress,
+   achievements, feedback, gaps, and the next best action.
+
+Each stage is idempotent on its own key, so a retried request cannot double
+award XP, double-count a quest objective, or unlock an achievement twice.
+
+### Mastery tiers
+
+1. **Discovered** — the lesson was studied.
+2. **Understood** — the comprehension check passed.
+3. **Practiced** — a practice exercise or dungeon was completed.
+4. **Demonstrated** — a demanding assessment, boss encounter, or approved project
+   milestone passed.
+5. **Mastered** — demonstrated, then retained through a spaced review at least
+   two days later.
+
+The effective tier is always the highest tier with a passing
+`UserMasteryEvidence` row. A review session only promotes to Mastered when a
+demonstration exists and is at least `MASTERY_RETENTION_DAYS` (2) old;
+otherwise it records practice. Nothing is granted by a checkbox.
+
+### Spaced review
+
+- Demonstration opens a review window: 30 days for Demonstrated, 21 for Mastered.
+- A node past its window becomes `review_due`: a visible, non-alarming indicator.
+- A successful review refreshes the window and counts toward Mastered.
+- Review-due never removes XP and never blocks the rest of the world.
+
+### World states
+
+Node: `unknown` (prerequisites unmet), `available`, `discovered`, `in_progress`,
+`practiced`, `demonstrated`, `mastered`, `review_due`.
+Territory and region: `unexplored`, `available`, `in_progress`, `completed`
+(every node demonstrated), `mastered`, `review_due`.
+
+Prerequisites are inspectable: a locked node lists what it needs and the tier
+required, and remains visible. Nothing essential is hidden behind purchases,
+streaks, or grinding.
+
+### Quests
+
+- **Daily** and **weekly** instances are activated once per period per learner
+  (unique `userId + questId + periodKey`), and expire at the end of the window.
+- **Roadmap** quests activate when a learner enters a territory.
+- Objectives match validated events; an empty target means "any concept".
+- Progress advances only from events that passed validation, and a completed
+  quest pays out exactly once.
+
+### Achievements
+
+Criteria are stored on `AchievementDefinition.unlockCriteria` and evaluated
+against recorded evidence, never against client input. Supported kinds:
+`lesson_completed`, `nodes_discovered`, `nodes_demonstrated`,
+`roadmap_section_completed`, `assessment_passed`, `review_completed`,
+`milestone_completed`, `project_submitted`, `tier_reached`, `streak_days`,
+`boss_passed`, `challenge_completed`, `level_reached`, `domain_mastered`.
+Unlock is at most once per learner, and the gallery shows progress toward each.
+
+### Streaks
+
+A streak counts qualifying learning days (lesson, assessment, challenge,
+milestone, review) in the learner's timezone. Repeated activity the same day
+does not double-count. Ending a streak never removes XP, and learners can hide
+the streak display.
 
 ---
 
-## Streak system
+## 4. Database migrations
 
-- A streak counts qualifying **days**, not app opens.
-- Qualifying activities: lesson, assessment, challenge, milestone, review.
-- Respects the user's configured timezone; daily reset at local midnight.
-- Idempotent per (user, localDate) — repeated activity the same day does not
-  double-count.
-- Ending a streak never removes earned XP; no shame/guilt language.
-- Users can hide the streak display (`UserGameProfile.hideStreakDisplay`).
+`prisma/migrations/20261217000100_universe_progression/` adds, without changing
+any existing column:
 
----
+- `TopicGroup` (locations: themed groups of skill nodes inside a territory) and
+  `SkillNode.groupId`.
+- `LearningDomain.theme`, `.icon`, `.unlockLevel` (region presentation and
+  unlock level).
+- `Assessment.rubric`, `.hints` (criteria shown before a boss encounter).
+- `Challenge.tasks`, `.hints` (dungeon task sequence).
+- `UserQuest.periodKey` plus unique `(userId, questId, periodKey)` (one instance
+  per period).
+- `UserSkillProgress.reviewDueAt`, `.lastEvidenceAt` (spaced review).
 
-## Mastery tiers (never granted by checkbox)
-
-1. Discovered — topic opened
-2. Understood — basic comprehension check passed
-3. Practiced — relevant exercise completed
-4. Demonstrated — demanding assessment/practical task passed
-5. Mastered — sustained retention and application
-
-Effective tier is computed from `UserMasteryEvidence` records with result
-`PASS`, taking the highest tier reached. `syncSkillProgress` persists the
-computed status/tier per skill node.
+Apply with `npm run db:migrate`. The migration is additive and safe on an
+existing database; no data is dropped or rewritten.
 
 ---
 
-## Implemented features (MVP)
+## 5. Implemented in this release
 
-- User registration/login/session (cookie-based)
-- User game profile, level, rank, XP progress
-- XP transaction ledger with idempotency
-- Domains, roadmaps, skill nodes, lessons, assessments
-- Lesson completion → server-validated XP award (exactly once)
-- Assessment submission → scoring → pass/fail → XP if passed
-- Challenge (dungeon/boss) submission → XP if passed
-- Project milestone completion → XP
-- Daily + roadmap quests with progress tracking
-- Mastery evidence + effective tier computation
-- Streak recording and retrieval
-- Achievements (definitions + earned list)
-- Cosmetics (list, inventory, equipped) — optional, non-educational
-- Personal world map (domains → roadmaps → mastery progress)
-- Adventurer's hub dashboard (level, XP, roadmap, quests, streak, achievements)
-- AI study companion (static guidance; degrades gracefully without a provider)
-- Reduced-motion support, keyboard navigation, accessible progress indicators
+- Learner profile, level, rank, XP progress, XP ledger with idempotency.
+- Server-side reward engine for lessons, assessments, bosses, dungeons,
+  milestones, quests, reviews, achievements, and roadmap completion.
+- Mastery evidence pipeline with the five-tier ladder and spaced review.
+- Quest engine: rotating daily/weekly instances, roadmap quests, objective
+  matching, dismissal, personalized recommendation.
+- Achievement engine with machine-checkable criteria, progress, and one-time
+  unlock.
+- World projection: regions, territories, locations, nodes, prerequisite
+  unlocking, and per-node states.
+- Reward summary returned by every activity endpoint (XP, level-up, mastery
+  change, quest progress, achievements, feedback, gaps, next action).
+- Universe-look UI: atlas map, hub dashboard, territory skill tree, topic page
+  with mastery ladder and evidence, review queue, achievement gallery.
+- Automated tests for the whole loop (see below).
 
 ---
 
-## Test commands
+## 6. Test commands
 
 ```bash
-# Start the embedded dev database
-npm run db:start
-
-# Apply migrations + seed (dev database)
-npm run db:setup
-
-# Run the test suite (applies migrations to TEST_DATABASE_URL)
-npm test
-
-# Typecheck
-npm run typecheck
-
-# Production build
-npm run build
-
-# Start dev server
-npm run dev
+npm run db:start      # start the local embedded PostgreSQL
+npm run db:setup      # migrations + seed content
+npm test              # vitest: applies migrations to TEST_DATABASE_URL, runs all tests
+npm run typecheck     # tsc --noEmit
+npm run build         # production build
+npm run dev           # http://localhost:3000
 ```
 
-Tests live in `tests/*.test.ts` and cover:
-- XP awarding idempotency (exactly once)
-- Ineligible events awarding zero
-- Level/rank/progression computation
-- Lesson-based XP
-- Streak recording and consecutive-day accumulation
-- Mastery evidence, highest-tier selection, failed-evidence handling
+The suite covers: XP awarded exactly once and replay behaviour, ineligible events
+awarding zero, level and rank computation, lesson evidence, quest progress and
+single payout, achievement unlock idempotency, comprehension-check promotion,
+failed attempts producing feedback with no XP, dungeon promotion, prerequisite
+gating in the world, mastery requiring demonstration plus spaced review, and
+streak recording.
 
 ---
 
-## Known limitations (MVP)
+## 7. Known limitations
 
-1. **Cosmetics economy** is present but "Sparks" currency is not implemented;
-   cosmetics unlock via criteria and cost 0. Real-money purchase is explicitly
-   out of scope for the MVP.
-2. **Challenge assessment** is MVP-simplified: a submitted challenge is marked
-   PASS on submission. Instructor review and rubric-based scoring are deferred.
-3. **Seasonal events** model exists but no event UI or activity integration yet.
-4. **Social features** (study groups, leaderboards, public profiles) are not
-   implemented; no public XP leaderboard (by design).
-5. **AI companion** runs in static mode unless `AI_PROVIDER` is configured
-   (ollama/openai/gemini). It never grants mastery.
-6. **Embedded PostgreSQL** (`@embedded-postgres`) is used for local/dev
-   database management; production should use a managed PostgreSQL instance.
-7. Rate limiting is in-memory (single-node). Production should back it with
-   Redis.
-8. The visual "personal world map" is rendered as a grid of domains/roadmaps;
-   a rich canvas-style map is deferred.
+1. **Sparks currency is not implemented.** Cosmetics unlock by criteria at zero
+   cost. No real-money purchase, loot boxes, or paid advantage exists.
+2. **Challenge review is self-reported.** A dungeon submission is marked `PASS`
+   on submit; instructor or rubric review is deferred. The task sequence and
+   hints are content, not an automated grader.
+3. **Boss "health" is progress, not skill.** The bar shows answered questions.
+   The pass threshold is the real gate.
+4. **Seasonal events** are modelled (`SeasonalEvent`) but have no UI or activity
+   wiring yet.
+5. **No social features.** No leaderboards, study groups, or public profiles.
+6. **Personalized quests** are rule-based (due reviews, in-progress nodes), not
+   generative. The AI companion never grants mastery.
+7. **Review sessions** are recorded from the learner's own recall action, with
+   the node's comprehension check offered as verification. A stronger
+   verification would require a dedicated recall assessment per node.
+8. **Seed content depth** varies: six nodes ship with full lessons and real
+   three-question checks, the rest carry short lessons and a single placeholder
+   question. Content depth is a content task, not an engine one.
+9. **Rate limiting is in-memory** (single node). Production should use Redis.
+10. **`scripts/db.mjs` targets the embedded PostgreSQL binaries** and needs the
+    platform-specific package for the host OS.

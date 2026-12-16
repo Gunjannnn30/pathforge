@@ -1,80 +1,67 @@
-"use client";
+import { Award, Lock } from "lucide-react";
 
-import { Badge } from "@/components/ui";
-
-interface AchievementCardProps {
+export interface AchievementCardData {
   slug: string;
   title: string;
   description: string;
   category: string;
-  badgeIcon: string;
-  earned: boolean;
-  unlockedAt?: Date | null;
   rewardXp?: number;
+  earned?: boolean;
+  progress?: { current: number; target: number; label: string };
 }
 
-const categoryColors: Record<string, string> = {
-  exploration: "signal",
-  learning: "primary",
-  practice: "accent",
-  mastery: "xp",
-  consistency: "signal",
-  projects: "accent",
+const CATEGORY_TONE: Record<string, string> = {
+  exploration: "text-[hsl(196_90%_72%)]",
+  learning: "text-[hsl(205_82%_76%)]",
+  practice: "text-[hsl(42_92%_70%)]",
+  mastery: "text-[hsl(45_96%_72%)]",
+  consistency: "text-[hsl(22_92%_70%)]",
+  projects: "text-[hsl(152_68%_66%)]",
 };
 
-export function AchievementCard({
-  slug,
-  title,
-  description,
-  category,
-  badgeIcon,
-  earned,
-  unlockedAt,
-  rewardXp,
-}: AchievementCardProps) {
+export function AchievementCard({ achievement }: { achievement: AchievementCardData }) {
+  const earned = achievement.earned ?? false;
+  const pct =
+    achievement.progress && achievement.progress.target > 0
+      ? Math.min(100, Math.round((achievement.progress.current / achievement.progress.target) * 100))
+      : 0;
+
   return (
-    <div
-      className={cn(
-        "group rounded-lg border p-3 text-left transition hover:bg-accent/50",
-        earned ? "border-xp/50 bg-xp/5" : "border-border",
-      )}
+    <article
+      className={`panel-tight relative p-4 ${earned ? "border-[hsl(45_96%_66%/0.28)] bg-[hsl(45_96%_66%/0.05)]" : ""}`}
     >
       <div className="flex items-start gap-3">
-        <div
-          className={cn(
-            "shrink-0 flex h-10 w-10 items-center justify-center rounded-lg text-sm",
-            earned ? "bg-xp text-xp-foreground shadow-glow-xp" : "bg-muted text-muted-foreground",
-          )}
+        <span
+          className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl border ${
+            earned
+              ? "border-[hsl(45_96%_66%/0.4)] bg-[hsl(45_96%_66%/0.16)] text-[hsl(45_96%_74%)]"
+              : "border-white/10 bg-white/[0.03] text-muted-foreground"
+          }`}
         >
-          {badgeIcon}
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5">
-            <h3 className="text-sm font-semibold text-foreground group-hover:text-foreground">
-              {title}
-            </h3>
-            {earned && <Badge tone="xp" size="sm">Earned</Badge>}
+          {earned ? <Award className="h-4 w-4" /> : <Lock className="h-3.5 w-3.5" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h3 className="truncate text-[13px] font-semibold text-foreground">{achievement.title}</h3>
+            <span className={`text-[9px] uppercase tracking-[0.14em] ${CATEGORY_TONE[achievement.category] ?? "text-muted-foreground"}`}>
+              {achievement.category}
+            </span>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">{description}</p>
-          <div className="mt-2 flex items-center gap-2">
-            <Badge tone={categoryColors[category] ?? "neutral"}>{category}</Badge>
-            {rewardXp && (
-              <span className="text-[10px] font-semibold text-muted-foreground">
-                +{rewardXp} XP
-              </span>
-            )}
-            {earned && unlockedAt && (
-              <span className="text-[10px] text-muted-foreground ml-auto">
-                Earned {new Date(unlockedAt).toLocaleDateString()}
-              </span>
-            )}
-          </div>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">{achievement.description}</p>
+
+          {!earned && achievement.progress && (
+            <div className="mt-2.5">
+              <div className="h-1 overflow-hidden rounded-full bg-white/[0.07]">
+                <div className="h-full rounded-full bg-white/30" style={{ width: `${pct}%` }} />
+              </div>
+              <div className="mt-1 text-[10px] text-muted-foreground">{achievement.progress.label}</div>
+            </div>
+          )}
+          {earned && (
+            <div className="mt-1.5 text-[10px] text-[hsl(45_96%_72%)]">Unlocked · {achievement.rewardXp ?? 0} XP awarded</div>
+          )}
         </div>
       </div>
-    </div>
+    </article>
   );
-}
-
-function cn(...inputs: Array<string | boolean | undefined | null>) {
-  return inputs.filter(Boolean).join(" ");
 }

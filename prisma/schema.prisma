@@ -164,6 +164,13 @@ model LearningDomain {
   title       String
   description String?
   color       String   @default("signal")
+  // Region presentation. Regions are configured through the content system:
+  // `theme` drives the map treatment, `icon` names the region sigil.
+  theme       String   @default("verdant")
+  icon        String   @default("orbit")
+  // A region opens once the learner reaches this level (never locked behind
+  // purchases, streaks, or grinding).
+  unlockLevel Int      @default(1)
   order       Int      @default(0)
   isPublished Boolean  @default(true)
   createdAt   DateTime @default(now())
@@ -190,6 +197,7 @@ model Roadmap {
 
   domain      LearningDomain @relation(fields: [domainId], references: [id], onDelete: Cascade)
   skillNodes  SkillNode[]
+  topicGroups TopicGroup[]
   enrollments RoadmapEnrollment[]
   quests      QuestDefinition[]
   challenges  Challenge[]
@@ -229,9 +237,12 @@ model SkillNode {
   // whether the node itself is visible/published in the content system.
   isPublished   Boolean  @default(true)
   xpReward      Int      @default(10) // completing the lesson/check at this node
+  // "Location" in the world model: a topic group inside the territory.
+  groupId       String?
   createdAt     DateTime @default(now())
 
   roadmap       Roadmap @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  group         TopicGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
   lessons       Lesson[]
   assessments   Assessment[]
   projects      Project[]
@@ -245,6 +256,27 @@ model SkillNode {
 
   @@index([roadmapId])
   @@index([roadmapId, slug])
+  @@index([groupId])
+  @@index([order])
+}
+
+// A "location" in the learning world: a themed group of skill nodes inside a
+// territory (roadmap). Groups give the map its structure without changing how
+// lessons, assessments, or progression work.
+model TopicGroup {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  roadmapId   String
+  title       String
+  description String?
+  theme       String   @default("signal")
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  roadmap Roadmap    @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  nodes   SkillNode[]
+
+  @@index([roadmapId])
   @@index([order])
 }
 
@@ -307,6 +339,9 @@ model Assessment {
   isBoss      Boolean  @default(false)
   isPublished Boolean  @default(true)
   order       Int      @default(0)
+  // Boss encounters show their evaluation criteria before the encounter.
+  rubric      String?  @db.Text
+  hints       Json?
   createdAt   DateTime @default(now())
 
   skillNode  SkillNode?   @relation(fields: [skillNodeId], references: [id], onDelete: SetNull)
@@ -524,10 +559,14 @@ model UserQuest {
   startedAt   DateTime @default(now())
   completedAt DateTime?
   expiresAt   DateTime?
+  // Daily/weekly instances are keyed by their period (e.g. 2026-12-17 or
+  // 2026-W51) so the same definition is activated at most once per period.
+  periodKey   String?
 
   user     User @relation(fields: [userId], references: [id], onDelete: Cascade)
   quest QuestDefinition @relation(fields: [questId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, questId, periodKey])
   @@index([userId])
   @@index([questId])
   @@index([status])
@@ -543,6 +582,9 @@ model Challenge {
   difficulty  Difficulty @default(INTERMEDIATE)
   relatedConcepts Json   // skill node slugs
   completionCriteria Json // what counts as passing
+  // Dungeon task sequence (progressive difficulty) and optional hints.
+  tasks       Json?
+  hints       Json?
   xpReward    Int      @default(20)
   isBoss      Boolean  @default(false)
   relatedAssessmentId String?
@@ -622,6 +664,10 @@ model UserSkillProgress {
   tier         MasteryTier @default(DISCOVERED)
   xpEarned     Int      @default(0)
   completedAt  DateTime?
+  // Spaced review: when the node should be revisited, and when it last gained
+  // evidence. Review-due is a calm prompt, never a penalty.
+  reviewDueAt  DateTime?
+  lastEvidenceAt DateTime?
   updatedAt    DateTime @updatedAt
 
   user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
