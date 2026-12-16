@@ -1,7 +1,11 @@
-import { getSessionUser } from "@/server/auth";
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { LevelCard, StreakDisplay, RewardNotification } from "@/components/game";
-import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/server/auth";
+import { getWorld } from "@/server/services/world";
+import { regionColors, STATE_STYLE, AREA_STYLE } from "@/lib/visuals";
+import { PageHeader } from "@/components/shell/page-header";
+import { StateLegend, WorldMap } from "@/components/world/world-map";
+import { WorldBrowser, type BrowserItem } from "@/components/world/world-browser";
 
 export const metadata = { title: "World — Pathforge" };
 
@@ -9,118 +13,157 @@ export default async function WorldPage() {
   const user = await getSessionUser();
   if (!user) redirect("/auth/login");
 
-  const [profile, roadmapMastery, recentXp, streak] = await Promise.all([
-    prisma.userGameProfile.upsert({
-      where: { userId: user.id },
-      create: { userId: user.id, level: 1, totalXP: 0 },
-      update: {},
-      select: {
-        level: true,
-        totalXP: true,
-        currentStreak: true,
-        longestStreak: true,
-      },
-    }),
-    prisma.userSkillProgress.groupBy({
-      by: ["tier"],
-      where: { userId: user.id },
-      _count: { tier: true },
-    }),
-    prisma.xPTransaction.findMany({
-      where: { userId: user.id },
-      orderBy: { createdAt: "desc" },
-      take: 6,
-    }),
-    prisma.userStreakRecord.findMany({
-      where: { userId: user.id },
-      select: { localDate: true },
-      take: 7,
-    }),
-  ]);
+  const world = await getWorld(user.id);
 
-  const progress = {
-    level: profile.level,
-    totalXP: profile.totalXP,
-    progressPct: 0,
-    needed: 0,
-  };
-
-  const mastered = roadmapMastery.find((r) => r.tier === "MASTERED")?._count.tier ?? 0;
-  const total = roadmapMastery.reduce((sum, r) => sum + r._count.tier, 0);
+  const browserItems: BrowserItem[] = [];
+  for (const region of world.regions) {
+    for (const territory of region.territories) {
+      browserItems.push({
+        kind: "territory",
+        id: territory.id,
+        title: territory.title,
+        subtitle: `${territory.nodeCount} nodes · ${territory.progressPct}%`,
+        region: region.title,
+        state:
+          territory.state === "completed"
+            ? "demonstrated"
+            : territory.state === "unexplored"
+              ? "unknown"
+              : (territory.state as BrowserItem["state"]),
+        href: `/world/roadmaps/${territory.id}`,
+      });
+      for (const node of territory.nodes) {
+        browserItems.push({
+          kind: "node",
+          id: node.id,
+          title: node.title,
+          subtitle: `${territory.title} · ${node.difficulty.toLowerCase()}`,
+          region: region.title,
+          state: node.state,
+          href: `/topics/${node.id}`,
+        });
+      }
+    }
+  }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-        <div className="flex-1">
-          <h1 className="font-display text-2xl font-bold text-foreground">
-            Your world
-          </h1>
-          <p className="mt-1 text-muted-foreground">
-            Pick up where you left off. Every action below awards XP for
-            demonstrated learning.
-          </p>
-        </div>
-        <div className="flex items-end gap-4">
-          <StreakDisplay
-            currentStreak={profile.currentStreak ?? 0}
-            longestStreak={profile.longestStreak ?? 0}
-            hide={false}
-          />
-        </div>
+      <PageHeader
+        eyebrow="The learning world"
+        title="Regions, territories, and nodes"
+        description="Every region is a knowledge domain, every territory a role-based roadmap, every node a skill you can demonstrate. The map brightens only when the evidence is real."
+      />
+
+      <WorldMap world={world} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <StateLegend />
+        <span className="text-[10.5px] text-muted-foreground">
+          Unexplored places stay visible. Nothing is hidden behind a purchase.
+        </span>
       </div>
 
-      <RewardNotification reward={null} />
+      <WorldBrowser items={browserItems} />
 
-      <section className="rounded-xl border border-input bg-card p-5 shadow-soft">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-            Progression
-          </h2>
-        </div>
-        <LevelCard
-          level={profile.level}
-          rank="Initiate"
-          totalXP={profile.totalXP}
-          progressPct={progress.progressPct}
-          needed={progress.needed}
-        />
-      </section>
-
-      <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-lg border border-input bg-card p-4 shadow-soft">
-          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Skills mastered</div>
-          <div className="mt-2 font-display text-3xl font-bold text-foreground">{mastered}</div>
-          {total > 0 && (
-            <div className="mt-1 text-xs text-muted-foreground">
-              {mastered} of {total} progressed skills
-            </div>
-          )}
-        </div>
-        <div className="rounded-lg border border-input bg-card p-4 shadow-soft">
-          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Recent XP</div>
-          <div className="mt-2 space-y-2">
-            {recentXp.length > 0 ? (
-              recentXp.map((t) => (
-                <div key={t.id} className="flex items-center justify-between text-xs">
-                  <span className="truncate text-foreground">{t.reason}</span>
-                  <span className="text-xs font-semibold text-xp">+{t.amount}</span>
+      <div className="space-y-4">
+        {world.regions.map((region) => {
+          const colors = regionColors(region.slug);
+          const area = AREA_STYLE[region.state];
+          return (
+            <section key={region.id} id={region.slug} className="panel p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ background: colors.core, boxShadow: `0 0 12px ${colors.soft}` }}
+                    />
+                    <h2 className="font-display text-lg font-semibold" style={{ color: colors.text }}>
+                      {region.title}
+                    </h2>
+                    <span className={`rounded-full border px-2 py-0.5 text-[10px] ${area.chip}`}>
+                      {area.label}
+                    </span>
+                    {!region.unlocked && (
+                      <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] text-muted-foreground">
+                        Opens at level {region.unlockLevel}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-muted-foreground">
+                    {region.description}
+                  </p>
                 </div>
-              ))
-            ) : (
-              <p className="text-xs text-muted-foreground">No activity yet.</p>
-            )}
-          </div>
-        </div>
-      </section>
+                <div className="text-right">
+                  <div className="numeric font-display text-xl font-semibold" style={{ color: colors.core }}>
+                    {region.progressPct}%
+                  </div>
+                  <div className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                    demonstrated
+                  </div>
+                </div>
+              </div>
 
-      <section className="rounded-xl border border-input bg-card p-5 shadow-soft">
-        <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-          Continue your journey
-        </h2>
-        <div className="text-xs text-muted-foreground">
-          No active roadmap. Browse roadmaps to begin your first quest.
-        </div>
-      </section>
+              <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {region.territories.map((territory) => {
+                  const territoryStyle =
+                    territory.state === "unexplored" ? STATE_STYLE.unknown : STATE_STYLE[
+                      territory.state === "completed" ? "demonstrated" : (territory.state as keyof typeof STATE_STYLE)
+                    ];
+                  return (
+                    <Link
+                      key={territory.id}
+                      href={`/world/roadmaps/${territory.id}`}
+                      className="group panel-tight p-4 transition hover:border-white/20"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate text-[13px] font-semibold text-foreground">
+                            {territory.title}
+                          </div>
+                          <div className="mt-0.5 text-[10.5px] text-muted-foreground">
+                            {territory.role ?? "General"} · {territory.difficulty.toLowerCase()}
+                          </div>
+                        </div>
+                        <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9.5px] ${territoryStyle.chip}`}>
+                          {territoryStyle.label}
+                        </span>
+                      </div>
+
+                      <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-white/[0.07]">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${territory.progressPct}%`, background: territoryStyle.color }}
+                        />
+                      </div>
+
+                      <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
+                        <span className="numeric">
+                          {territory.demonstratedCount}/{territory.nodeCount} demonstrated
+                        </span>
+                        <span className="opacity-0 transition group-hover:opacity-100">Enter →</span>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap gap-1">
+                        {territory.nodes.slice(0, 8).map((node) => {
+                          const nodeStyle = STATE_STYLE[node.state];
+                          return (
+                            <span
+                              key={node.id}
+                              title={`${node.title} — ${nodeStyle.label}`}
+                              className="h-1.5 w-1.5 rounded-full"
+                              style={{ background: nodeStyle.color, opacity: node.state === "unknown" ? 0.35 : 1 }}
+                            />
+                          );
+                        })}
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }
