@@ -1,55 +1,52 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/server/auth";
+import { Starfield } from "@/components/world/world-map";
 
 export default async function LandingPage() {
   const user = await getSessionUser();
-  if (user) {
-    redirect("/world");
-  }
+  if (user) redirect("/hub");
+
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-grid-bg p-6">
-      <div className="max-w-2xl surface p-8 md:p-12 rounded-2xl shadow-lift hairline">
-        <div className="text-center mb-8">
-          <h1 className="font-display text-3xl font-bold tracking-tight text-foreground">
-            Pathforge
-          </h1>
-          <p className="mt-2 text-muted-foreground">
-            A gamified learning platform. Progress through skill trees, complete
-            quests, defeat boss assessments, and build a personal world of
-            knowledge.
-          </p>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-3">
-          <a
-            href="/auth/login"
-            className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-card p-6 text-center hover:bg-accent transition"
-          >
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Sign in
-            </span>
-          </a>
-          <a
-            href="/auth/register"
-            className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-card p-6 text-center hover:bg-accent transition"
-          >
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Create account
-            </span>
-          </a>
-          <a
-            href="/world"
-            className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-card p-6 text-center hover:bg-accent transition disabled:opacity-50 disabled:pointer-events-none"
-          >
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Explore the world
-            </span>
-          </a>
-        </div>
-
-        <p className="mt-8 text-xs text-muted-foreground text-center">
-          Game mechanics reward demonstrated learning, not merely activity.
+    <div className="cosmos relative min-h-dvh overflow-hidden">
+      <Starfield />
+      <div className="relative z-10 mx-auto flex min-h-dvh max-w-5xl flex-col justify-center px-6 py-16">
+        <div className="eyebrow">A learning world that answers to evidence</div>
+        <h1 className="mt-3 font-display text-4xl font-semibold leading-[1.05] tracking-tight text-foreground sm:text-6xl">
+          Pathforge
+        </h1>
+        <p className="mt-4 max-w-xl text-[14px] leading-relaxed text-muted-foreground">
+          Regions of knowledge, territories you can walk, and skill nodes that only brighten when you demonstrate
+          them. XP, quests, and boss encounters exist to make the learning stick — not to decorate it.
         </p>
+
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Link
+            href="/auth/register"
+            className="rounded-xl bg-[hsl(196_90%_58%)] px-5 py-2.5 text-[13px] font-semibold text-[hsl(240_40%_8%)] transition hover:brightness-110"
+          >
+            Begin your journey
+          </Link>
+          <Link
+            href="/auth/login"
+            className="rounded-xl border border-white/15 px-5 py-2.5 text-[13px] font-medium text-foreground transition hover:border-white/30"
+          >
+            Sign in
+          </Link>
+        </div>
+
+        <div className="mt-14 grid gap-3 sm:grid-cols-3">
+          {[
+            { title: "Demonstrated, not clicked", copy: "Mastery tiers are computed from assessment evidence and spaced review." },
+            { title: "A world that remembers", copy: "Every node keeps its state: available, practised, demonstrated, mastered, or due for review." },
+            { title: "Rewards you can audit", copy: "Each XP award is an idempotent ledger entry tied to the event that earned it." },
+          ].map((item) => (
+            <div key={item.title} className="panel p-4">
+              <div className="text-[12.5px] font-semibold text-foreground">{item.title}</div>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">{item.copy}</p>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

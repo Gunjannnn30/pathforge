@@ -216,3 +216,151 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Pathforge Atlas — the universe layer
+   The learning world is the product surface: a night-sky map of regions,
+   territories, and nodes that brightens as the learner demonstrates knowledge.
+   ------------------------------------------------------------------------- */
+
+@layer base {
+  :root {
+    --sky-1: 205 42% 8%;
+    --sky-2: 240 28% 5%;
+    --hairline: 45 30% 88%;
+  }
+}
+
+@layer components {
+  /* Deep sky behind everything, tinted by the current theme. */
+  .cosmos {
+    position: relative;
+    isolation: isolate;
+    background:
+      radial-gradient(120% 80% at 18% -10%, hsl(196 80% 34% / 0.28), transparent 62%),
+      radial-gradient(90% 70% at 88% 4%, hsl(268 70% 40% / 0.22), transparent 60%),
+      radial-gradient(120% 90% at 50% 110%, hsl(45 80% 42% / 0.12), transparent 58%),
+      linear-gradient(180deg, hsl(var(--background)) 0%, hsl(240 20% 6%) 55%, hsl(240 24% 4%) 100%);
+  }
+
+  .dark .cosmos {
+    background:
+      radial-gradient(120% 80% at 18% -10%, hsl(196 80% 34% / 0.3), transparent 62%),
+      radial-gradient(90% 70% at 88% 4%, hsl(268 70% 42% / 0.24), transparent 60%),
+      radial-gradient(120% 90% at 50% 110%, hsl(45 80% 42% / 0.14), transparent 58%),
+      linear-gradient(180deg, hsl(240 24% 5%) 0%, hsl(240 22% 4%) 60%, hsl(240 26% 3%) 100%);
+  }
+
+  /* Frosted panel used for every card that sits on the sky. */
+  .panel {
+    @apply relative overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.025] backdrop-blur-xl;
+    box-shadow:
+      inset 0 1px 0 hsl(0 0% 100% / 0.05),
+      0 24px 60px -32px hsl(240 60% 2% / 0.9);
+  }
+
+  .panel-tight {
+    @apply relative overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.02];
+  }
+
+  .panel-lit {
+    box-shadow:
+      inset 0 1px 0 hsl(0 0% 100% / 0.07),
+      0 0 0 1px hsl(var(--signal) / 0.16),
+      0 30px 80px -40px hsl(var(--signal) / 0.55);
+  }
+
+  /* Thin luminous rule used to separate sections without heavy borders. */
+  .rule {
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(45 40% 90% / 0.16) 22%,
+      hsl(45 40% 90% / 0.16) 78%,
+      transparent
+    );
+  }
+
+  .eyebrow {
+    @apply text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground;
+  }
+
+  .numeric {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  .sky-map {
+    background:
+      radial-gradient(70% 60% at 50% 40%, hsl(210 60% 22% / 0.5), transparent 70%),
+      radial-gradient(50% 40% at 12% 82%, hsl(268 60% 30% / 0.28), transparent 70%),
+      linear-gradient(180deg, hsl(240 30% 7%), hsl(240 28% 4%));
+  }
+
+  .star-dot {
+    animation: twinkle 6s ease-in-out infinite;
+  }
+
+  .drift-slow {
+    animation: drift 26s ease-in-out infinite;
+  }
+
+  .orbit-spin {
+    animation: orbit 60s linear infinite;
+    transform-origin: center;
+  }
+
+  .glow-ring {
+    filter: drop-shadow(0 0 6px hsl(var(--signal) / 0.55));
+  }
+
+  .text-glow {
+    text-shadow: 0 0 18px hsl(var(--signal) / 0.45);
+  }
+
+  .node-pulse {
+    animation: nodePulse 3.2s ease-in-out infinite;
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: var(--star-o, 0.4);
+  }
+  50% {
+    opacity: calc(var(--star-o, 0.4) * 0.35);
+  }
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nodePulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    r: 3;
+  }
+  50% {
+    opacity: 1;
+    r: 3.6;
+  }
+}
