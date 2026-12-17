@@ -9,6 +9,7 @@
 
 import { Prisma, CosmeticType } from "@prisma/client";
 import { prisma } from "../src/lib/prisma";
+import { seedWiki } from "./wiki/seed";
 
 async function main() {
   console.log("Seeding Pathforge...");
@@ -1511,6 +1512,14 @@ async function main() {
       });
     }
   }
+
+  // ------------------------------------------------------------------
+  // The wiki (tracks, topics, quizzes). Idempotent, safe on every deploy.
+  // ------------------------------------------------------------------
+  const wiki = await seedWiki();
+  console.log(
+    `Wiki: ${wiki.tracks} tracks, ${wiki.topics} topics, ${wiki.questions} quiz questions (content ${wiki.version}).`,
+  );
 
   console.log("Seed complete.");
 }

@@ -1,0 +1,511 @@
+import { d, defineTrack } from "./types";
+
+/**
+ * Data analyst track. Topic tree from https://roadmap.sh/data-analyst; every
+ * explanation below is written for Pathforge.
+ */
+export const dataAnalyst = defineTrack({
+  slug: "data-analyst",
+  title: "Data analyst",
+  tagline: "Turn a messy spreadsheet into a decision.",
+  description:
+    "Where data comes from, how to clean it, the statistics that stop you fooling yourself, and the charts and queries that carry the answer.",
+  role: "Data analyst",
+  theme: "xp",
+  icon: "chart",
+  order: 5,
+  difficulty: "FOUNDATIONAL",
+  sourceUrl: "https://roadmap.sh/data-analyst",
+  skipped: [
+    { label: "Machine Learning", reason: "Appears twice in the roadmap; covered by the supervised and unsupervised entries." },
+  ],
+  topics: [
+    {
+      slug: "what-is-analytics",
+      title: "What data analytics is",
+      group: "Foundations",
+      depth: "core",
+      covers: ["Introduction", "What is Data Analytics", "Types of Data Analytics", "Descriptive Analytics", "Diagnostic Analytics", "Predictive Analytics", "Prescriptive Analytics"],
+      summary: "Answering a question with data, then saying what should happen next.",
+      why: "It is the difference between a report nobody reads and a decision somebody makes.",
+      ideas: [
+        "Descriptive: what happened. A dashboard of last month's numbers.",
+        "Diagnostic: why it happened. Digging into the segments that changed.",
+        "Predictive: what is likely next. A model or a trend.",
+        "Prescriptive: what to do about it. The one that changes behaviour.",
+        "Most analyst jobs are 80% descriptive and diagnostic. Start there.",
+      ],
+      example:
+        "Signups fell 12% last week. Descriptive says it fell. Diagnostic finds it is only on Android. Prescriptive says fix the Android sign-up form before spending on ads.",
+      mistakes: ["Jumping to a prediction when nobody has agreed on what the numbers currently mean."],
+      sources: [
+        ["Google: foundations of data", "https://cloud.google.com/learn/what-is-data-analytics"],
+        ["roadmap.sh: Data analyst", "https://roadmap.sh/data-analyst"],
+      ],
+      diagram: d.layers("The four questions, in order", ["What happened?", "Why did it happen?", "What happens next?", "What should we do?"]),
+    },
+    {
+      slug: "data-lifecycle",
+      title: "The data lifecycle",
+      group: "Foundations",
+      depth: "standard",
+      covers: ["Key Concepts of Data", "Collection", "Cleanup", "Exploration", "Visualisation", "Statistical Analysis"],
+      summary: "Collect, clean, explore, analyse, visualise, then decide.",
+      why: "Skipping the cleaning step is why analysts spend three days on a chart that turns out to be wrong.",
+      ideas: [
+        "Collection: where the data comes from, and how often it updates.",
+        "Cleanup: fix types, missing values, duplicates and outliers.",
+        "Exploration: look at distributions and counts before you compute anything clever.",
+        "Analysis and visualisation: answer the question, then show the evidence.",
+        "Write down what you excluded. That is the first thing anyone will ask.",
+      ],
+      mistakes: ["Building the chart before checking the data types. Text dates break everything downstream."],
+      sources: [["Google: data analysis process", "https://cloud.google.com/learn/what-is-data-analytics"]],
+      diagram: d.flow("The loop you actually run", ["Ask the question", "Get the data", "Clean it", "Explore it", "Analyse", "Chart it", "Say what it means"]),
+    },
+    {
+      slug: "excel-lookups",
+      title: "Excel: lookups and text functions",
+      group: "Spreadsheets",
+      depth: "standard",
+      covers: ["Excel", "IF", "DATEDIF", "VLOOKUP / HLOOKUP", "REPLACE / SUBSTITUTE", "UPPER / LOWER / PROPER", "CONCAT", "TRIM"],
+      summary: "The functions that do most real spreadsheet work: look something up, branch on a condition, tidy text.",
+      why: "Most companies still run on spreadsheets, and these five functions cover most of it.",
+      ideas: [
+        "XLOOKUP replaces VLOOKUP: it can look left, and it does not break when a column moves.",
+        "IF(test, then, else) branches. Nested IFs get unreadable fast; IFS is flatter.",
+        "TRIM removes extra spaces, which is the most common reason a lookup fails.",
+        "CONCAT or & joins text. UPPER, LOWER and PROPER change case.",
+        "DATEDIF gives the gap between two dates in days, months or years.",
+      ],
+      example:
+        "A list of sign-ups and a list of plans. XLOOKUP the plan name into the sign-up sheet, TRIM both keys first, then count by plan with COUNTIF.",
+      mistakes: [
+        "VLOOKUP with a column number that shifts when someone inserts a column.",
+        "Joining on keys that differ by a trailing space.",
+      ],
+      sources: [
+        ["Microsoft: XLOOKUP", "https://support.microsoft.com/en-us/office/xlookup-function-b7fd680e-6d10-43e6-84f9-88eae8bf5929"],
+        ["Microsoft: IF", "https://support.microsoft.com/en-us/office/if-function-69aed7c9-4e8a-4755-a9bc-aa8bbff73be2"],
+      ],
+    },
+    {
+      slug: "excel-aggregates",
+      title: "Excel: totals and counts",
+      group: "Spreadsheets",
+      depth: "brief",
+      covers: ["AVERAGE", "COUNT", "SUM", "MIN / MAX"],
+      summary: "SUM, AVERAGE, COUNT, COUNTA, MIN and MAX, plus their conditional versions.",
+      why: "Ninety percent of spreadsheet answers are one of these over a filtered range.",
+      ideas: [
+        "COUNT counts numbers. COUNTA counts anything non-empty.",
+        "SUMIFS and COUNTIFS take several conditions at once.",
+        "AVERAGE ignores blanks but includes zeros. That difference changes conclusions.",
+      ],
+      mistakes: ["Using AVERAGE on a column where blank means zero."],
+      sources: [["Microsoft: SUMIFS", "https://support.microsoft.com/en-us/office/sumifs-function-c9e748f5-7ea7-455d-9406-611cebce642b"]],
+    },
+    {
+      slug: "pivot-tables",
+      title: "Pivot tables and charts",
+      group: "Spreadsheets",
+      depth: "standard",
+      covers: ["Charting", "Pivot Tables"],
+      summary: "Drag a field to a row, another to a value, and Excel groups and totals it for you.",
+      why: "It is the fastest way to answer 'how does this break down by month and by plan' without writing a formula.",
+      ideas: [
+        "Rows group, columns split, values aggregate. Filters narrow.",
+        "Refresh it after the source data changes. It does not update itself.",
+        "A pivot chart follows the pivot. Change the grouping and the chart follows.",
+      ],
+      mistakes: ["Charting raw rows instead of a summary, so the chart is unreadable."],
+      sources: [["Microsoft: create a PivotTable", "https://support.microsoft.com/en-us/office/create-a-pivottable-to-analyze-worksheet-data-a9a84538-bfe9-40a9-a8e9-f99134456576"]],
+    },
+    {
+      slug: "sql-for-analysts",
+      title: "SQL for analysts",
+      group: "Querying",
+      depth: "core",
+      covers: ["Databases", "Data Storage Solutions", "Learn a Language"],
+      summary: "SELECT, WHERE, GROUP BY and JOIN: how you get numbers out of a database instead of a spreadsheet.",
+      why: "Every company with a product has a database, and SQL is how you ask it questions without waiting for an engineer.",
+      ideas: [
+        "SELECT columns FROM table WHERE condition ORDER BY ... LIMIT n.",
+        "GROUP BY collapses rows into groups. Every non-aggregated column must be in the GROUP BY.",
+        "JOIN combines tables on a key. LEFT JOIN keeps rows with no match, which is how you find missing data.",
+        "WHERE filters rows before grouping. HAVING filters groups after.",
+        "COUNT(*) counts rows. COUNT(column) skips nulls.",
+      ],
+      example:
+        "Signups per day for the last 30 days: filter by date, group by day, count. Add a LEFT JOIN to payments and you can see which days produced no revenue.",
+      code: `SELECT date_trunc('day', created_at) AS day,
+       count(*) AS signups,
+       count(p.user_id) AS paid
+FROM users u
+LEFT JOIN payments p ON p.user_id = u.id
+WHERE u.created_at >= now() - interval '30 days'
+GROUP BY 1
+ORDER BY 1;`,
+      language: "sql",
+      mistakes: [
+        "Filtering in HAVING when you meant WHERE, which is slower and sometimes wrong.",
+        "An inner join that silently drops the rows with no match.",
+      ],
+      sources: [
+        ["PostgreSQL: SELECT", "https://www.postgresql.org/docs/current/sql-select.html"],
+        ["Mode: SQL tutorial", "https://mode.com/sql-tutorial/"],
+      ],
+      diagram: d.flow("How a query runs", ["FROM: pick the tables", "JOIN: combine rows", "WHERE: filter rows", "GROUP BY: collapse", "HAVING: filter groups", "SELECT: choose columns", "ORDER BY and LIMIT"]),
+    },
+    {
+      slug: "pandas",
+      title: "Pandas",
+      group: "Querying",
+      depth: "core",
+      covers: ["Data Manipulation Lib's.", "Pandas", "Dplyr"],
+      summary: "A table in memory that you can filter, join, group and reshape with code.",
+      why: "It is how analysis gets repeatable: the same script runs on next month's data.",
+      ideas: [
+        "A DataFrame is a table. read_csv loads one, to_csv writes it.",
+        "Filter with df[df[\"amount\"] > 100]. Group with df.groupby(\"plan\").agg(...).",
+        "merge is a join. Always pass how=\"left\" deliberately.",
+        "Method chaining reads top to bottom: filter, group, sort, head.",
+        "dplyr is the R equivalent: filter, select, mutate, summarise.",
+      ],
+      code: `import pandas as pd
+
+df = pd.read_csv("signups.csv", parse_dates=["created_at"])
+by_plan = (
+    df[df["created_at"] >= "2026-01-01"]
+    .groupby("plan", as_index=False)
+    .agg(signups=("user_id", "count"), revenue=("amount", "sum"))
+    .sort_values("revenue", ascending=False)
+)`,
+      language: "python",
+      mistakes: [
+        "Modifying a slice and getting a SettingWithCopyWarning. Use .loc or .copy().",
+        "Looping over rows instead of vectorising the operation.",
+      ],
+      sources: [
+        ["Pandas docs", "https://pandas.pydata.org/docs/user_guide/index.html"],
+        ["dplyr", "https://dplyr.tidyverse.org/"],
+      ],
+    },
+    {
+      slug: "data-collection",
+      title: "Collecting data",
+      group: "Querying",
+      depth: "standard",
+      covers: ["Data Collection", "CSV Files", "APIs", "Web Scraping"],
+      summary: "Getting data from files, APIs and pages, and keeping a record of where it came from.",
+      why: "The answer is only as good as the source, and 'where did this come from' is the first question in review.",
+      ideas: [
+        "CSV is simple and lossy: no types, no encoding rules. Always pass an encoding.",
+        "An API returns JSON, usually paginated, usually rate limited.",
+        "Scraping is a last resort: check for an API or an export first, and respect robots.txt.",
+        "Store the raw copy untouched, then clean a copy of it.",
+      ],
+      mistakes: [
+        "Scraping a site that offers the same data as a CSV.",
+        "Overwriting the raw file with the cleaned one, so you cannot re-run the cleaning.",
+      ],
+      sources: [
+        ["MDN: Fetching data", "https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch"],
+        ["Pandas: read_csv", "https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html"],
+      ],
+    },
+    {
+      slug: "data-cleanup",
+      title: "Cleaning data",
+      group: "Querying",
+      depth: "core",
+      covers: ["Data Cleanup", "Handling Missing Data", "Removing Duplicates", "Finding Outliers", "Data Transformation"],
+      summary: "Fixing types, missing values, duplicates and outliers before any analysis.",
+      why: "Every wrong number in a dashboard started as an unchecked column.",
+      ideas: [
+        "Decide per column what missing means: unknown, zero, or not applicable.",
+        "Duplicates need a key. Two rows with the same email are usually one person.",
+        "An outlier is a question, not an error. Check the record before you drop it.",
+        "Normalise dates to one timezone and one format at the start.",
+        "Record every transformation in the script, not in your head.",
+      ],
+      example:
+        "A signups file has 4,000 rows and 3,700 unique emails. The 300 duplicates are retries within a minute. Keep the first, drop the rest, and note it.",
+      code: `df["email"] = df["email"].str.strip().str.lower()
+df = df.drop_duplicates(subset="email", keep="first")
+df["amount"] = df["amount"].fillna(0)`,
+      language: "python",
+      mistakes: [
+        "Dropping every row with a null, which quietly removes a whole segment of users.",
+        "Deleting outliers because they made the chart look bad.",
+      ],
+      sources: [
+        ["Pandas: working with missing data", "https://pandas.pydata.org/docs/user_guide/missing_data.html"],
+      ],
+      diagram: d.flow("A cleaning pass", ["Check types", "Standardise text", "Decide what missing means", "Remove duplicates by key", "Inspect outliers", "Write it as a script"]),
+    },
+    {
+      slug: "central-tendency",
+      title: "Averages that do not lie",
+      group: "Statistics",
+      depth: "core",
+      covers: ["Descriptive Analysis", "Central Tendency", "Mean", "Median", "Mode"],
+      summary: "The mean, the median and the mode, and when each one tells the truth.",
+      why: "One big number drags the mean far from what a typical user experiences. The median does not.",
+      ideas: [
+        "Mean: add and divide. Sensitive to outliers.",
+        "Median: the middle value. The right choice for money and time.",
+        "Mode: the most common value. Useful for categories.",
+        "If mean and median differ a lot, the distribution is skewed.",
+      ],
+      example:
+        "Nine users pay 10 and one pays 1,000. Mean is 109, median is 10. Reporting 'average revenue per user is 109' describes nobody.",
+      mistakes: ["Reporting a mean for anything with a long tail: salaries, session length, order value."],
+      sources: [["Khan Academy: mean, median, mode", "https://www.khanacademy.org/math/statistics-probability/summarizing-quantitative-data"]],
+      diagram: d.compare("Mean versus median", "Mean", ["Uses every value", "Moves with outliers", "Good for symmetric data"], "Median", ["Ignores extremes", "Stable with long tails", "Good for money and time"]),
+    },
+    {
+      slug: "dispersion",
+      title: "Spread: range, variance and standard deviation",
+      group: "Statistics",
+      depth: "standard",
+      covers: ["Dispersion", "Range", "Variance", "Standard Deviation"],
+      summary: "How far values sit from the average, which is often the more useful number.",
+      why: "Two products with the same average session length can feel completely different.",
+      ideas: [
+        "Range is max minus min. One outlier destroys it.",
+        "Variance is the average squared distance from the mean.",
+        "Standard deviation is the square root of variance, back in the original units.",
+        "Most values sit within one standard deviation of the mean in a normal distribution.",
+      ],
+      mistakes: ["Comparing standard deviations between two very different scales."],
+      sources: [["Khan Academy: standard deviation", "https://www.khanacademy.org/math/statistics-probability/summarizing-quantitative-data/variance-standard-deviation-population/v/range-variance-and-standard-deviation-as-measures-of-dispersion"]],
+    },
+    {
+      slug: "distribution-shape",
+      title: "Shape: skew and kurtosis",
+      group: "Statistics",
+      depth: "brief",
+      covers: ["Distribution Shape", "Skewness", "Kurtosis"],
+      summary: "Whether a distribution leans left or right, and whether it has heavy tails.",
+      why: "Shape tells you which summary is honest, and whether a rare extreme is possible.",
+      ideas: [
+        "Positive skew: a long right tail, like income. The mean sits above the median.",
+        "Negative skew: a long left tail.",
+        "High kurtosis means fat tails, so extreme events are more common than a normal curve suggests.",
+      ],
+      mistakes: ["Applying normal-distribution rules to a heavily skewed metric."],
+      sources: [["NIST: measures of skewness and kurtosis", "https://www.itl.nist.gov/div898/handbook/eda/section3/eda35b.htm"]],
+    },
+    {
+      slug: "hypothesis-testing",
+      title: "Hypothesis testing",
+      group: "Statistics",
+      depth: "standard",
+      covers: ["Hypothesis Testing", "Correlation Analysis"],
+      summary: "A formal way to ask whether a difference is real or could be noise.",
+      why: "It is what stops a team shipping a change because one week looked better.",
+      ideas: [
+        "The null hypothesis says there is no difference. The test asks how unlikely the data would be if that were true.",
+        "The p-value is that probability. It is not the chance the null is true.",
+        "A 5% threshold means one in twenty tests looks significant by chance alone.",
+        "Correlation measures how two variables move together, from -1 to 1. It says nothing about cause.",
+        "Test one thing at a time, and decide the sample size before you look.",
+      ],
+      example:
+        "Conversion went from 4.0% to 4.2% on 5,000 visitors. That is inside the noise. On 500,000 visitors it is probably real. The test tells you which.",
+      mistakes: [
+        "Running a test, seeing p = 0.06, then adding users until it crosses 0.05.",
+        "Reporting correlation as if it were cause.",
+      ],
+      sources: [
+        ["Khan Academy: significance tests", "https://www.khanacademy.org/math/statistics-probability/significance-tests-one-sample"],
+        ["Evan Miller: how not to run an A/B test", "https://www.evanmiller.org/how-not-to-run-an-ab-test.html"],
+      ],
+      diagram: d.compare("A real difference versus noise", "Real", ["Large effect", "Large sample", "Survives a repeat"], "Noise", ["Small effect", "Small sample", "Disappears next week"]),
+    },
+    {
+      slug: "regression",
+      title: "Regression",
+      group: "Statistics",
+      depth: "standard",
+      covers: ["Regression"],
+      summary: "Fitting a line (or curve) through data to estimate how one thing changes with another.",
+      why: "It is the simplest model that still answers 'how much does X move Y'.",
+      ideas: [
+        "Linear regression finds the line that minimises squared error.",
+        "The coefficient is the effect of one unit of X on Y, holding the other inputs fixed.",
+        "R-squared says how much of the variation the model explains, not whether it is right.",
+        "Check the residuals. A pattern in them means a line is the wrong shape.",
+      ],
+      mistakes: ["Extrapolating far beyond the data, then being surprised the line is wrong."],
+      sources: [["scikit-learn: linear models", "https://scikit-learn.org/stable/modules/linear_model.html"]],
+    },
+    {
+      slug: "chart-types",
+      title: "Choosing a chart",
+      group: "Visualisation",
+      depth: "core",
+      covers: ["Data Visualisation", "Bar", "Line", "Scatter", "Funnel", "Stacked", "Heatmap", "Pie", "Histograms", "Visualizing Distributions"],
+      summary: "The chart type should follow the question: compare, trend, relationship or distribution.",
+      why: "The wrong chart hides the answer, and a pie with nine slices hides it best of all.",
+      ideas: [
+        "Compare categories: bar. Sort it, or the reader cannot compare.",
+        "Change over time: line. One line per series, and label the axes.",
+        "Relationship between two numbers: scatter. It shows outliers immediately.",
+        "Distribution of one number: histogram. Shape first, average second.",
+        "Funnel for a sequence of steps. Heatmap for intensity across two dimensions.",
+        "Pie only for two or three parts of a whole. Otherwise use a bar.",
+      ],
+      example:
+        "Signups by plan: bar. Signups per day: line. Signups versus ad spend: scatter. Session length: histogram.",
+      mistakes: [
+        "A line chart for categories that have no order.",
+        "A dual axis that makes two unrelated series look correlated.",
+      ],
+      sources: [
+        ["Data-to-Viz: chart chooser", "https://www.data-to-viz.com/"],
+        ["Financial Times: visual vocabulary", "https://github.com/Financial-Times/chart-doctor/tree/main/visual-vocabulary"],
+      ],
+      diagram: d.branch("Pick by question", "What are you asking?", ["Compare categories: bar", "Change over time: line", "Relationship: scatter", "Distribution: histogram", "Steps in a flow: funnel"]),
+    },
+    {
+      slug: "viz-libraries",
+      title: "Charting libraries",
+      group: "Visualisation",
+      depth: "standard",
+      covers: ["Data Viz. Libraries", "Matplotlib", "Seaborn", "ggplot2"],
+      summary: "Code that draws the chart, so the chart can be regenerated when the data changes.",
+      why: "A chart made in code is reviewable and repeatable. A chart made by hand is a screenshot.",
+      ideas: [
+        "Matplotlib is the base layer in Python. Everything is explicit, which is good and verbose.",
+        "Seaborn wraps Matplotlib for dataframes: one call for a distribution or a heatmap.",
+        "ggplot2 is the R grammar-of-graphics version: data plus an aesthetic mapping.",
+        "Export as SVG or PNG at a fixed size, and set the font size for the size it will be read at.",
+      ],
+      code: `import seaborn as sns
+import matplotlib.pyplot as plt
+
+sns.lineplot(data=df, x="day", y="signups", hue="platform")
+plt.title("Signups per day by platform")
+plt.tight_layout()
+plt.savefig("signups.svg")`,
+      language: "python",
+      mistakes: ["Leaving the default font size, which is unreadable when the chart is shrunk into a slide."],
+      sources: [
+        ["Matplotlib docs", "https://matplotlib.org/stable/"],
+        ["Seaborn docs", "https://seaborn.pydata.org/"],
+      ],
+    },
+    {
+      slug: "tableau",
+      title: "Dashboards in Tableau",
+      group: "Visualisation",
+      depth: "standard",
+      covers: ["Tableau"],
+      summary: "A tool for building interactive dashboards from a data source, without writing code.",
+      why: "It is what most companies hand an analyst on day one, and its model of dimensions and measures is the same idea in every BI tool.",
+      ideas: [
+        "Dimensions group. Measures aggregate.",
+        "A worksheet is one chart. A dashboard arranges several, with filters that apply across them.",
+        "Extracts are a local copy for speed. Live connections are always current and slower.",
+        "One dashboard should answer one question. More than that and nobody reads it.",
+      ],
+      mistakes: [
+        "Building a dashboard with twelve charts and no headline number.",
+        "Refreshing an extract nobody scheduled, so the dashboard is a week old.",
+      ],
+      sources: [["Tableau: getting started", "https://help.tableau.com/current/guides/get-started-tutorial/en-us/get-started-tutorial-home.htm"]],
+    },
+    {
+      slug: "supervised-learning",
+      title: "Supervised learning",
+      group: "Models",
+      depth: "standard",
+      covers: ["Machine Learning", "Supervised Learning", "Decision Trees", "KNN", "Logistic Regression", "Naive Byes"],
+      summary: "Learning a mapping from inputs to a known answer, using labelled examples.",
+      why: "It is the workhorse of prediction, and an analyst is often the person who has to explain why the model is wrong.",
+      ideas: [
+        "Classification predicts a category. Regression predicts a number.",
+        "Logistic regression is the sane baseline for yes or no. Start there.",
+        "Decision trees are easy to explain and easy to overfit. Random forests fix the overfitting.",
+        "KNN predicts from the nearest examples. It needs scaling and gets slow with size.",
+        "Naive Bayes is fast and surprisingly good at text.",
+      ],
+      mistakes: ["Reporting accuracy on imbalanced data. 99% accurate can mean it always says no."],
+      sources: [["scikit-learn: supervised learning", "https://scikit-learn.org/stable/supervised_learning.html"]],
+    },
+    {
+      slug: "unsupervised-learning",
+      title: "Unsupervised learning",
+      group: "Models",
+      depth: "standard",
+      covers: ["Unsupervised Learning", "K-Means Clustering", "Reinforcement Learning"],
+      summary: "Finding structure with no labels: groups, outliers, and lower-dimensional views.",
+      why: "It is how you find segments in a user base when nobody has defined the segments.",
+      ideas: [
+        "K-means splits points into k groups by distance. You have to choose k.",
+        "Clusters are a starting point for a human to name, not an answer.",
+        "Reinforcement learning learns from reward over time. It needs a lot of attempts and is rare in analytics.",
+      ],
+      mistakes: ["Treating cluster numbers as meaning. Cluster 3 is not a persona until someone looks."],
+      sources: [["scikit-learn: clustering", "https://scikit-learn.org/stable/modules/clustering.html"]],
+    },
+    {
+      slug: "model-evaluation",
+      title: "Evaluating a model",
+      group: "Models",
+      depth: "standard",
+      covers: ["Model Evaluation"],
+      summary: "Precision, recall, F1 and the confusion matrix, plus why a holdout set matters.",
+      why: "A model that scores well on the data it learned from has told you nothing.",
+      ideas: [
+        "Always keep a test set the model never saw.",
+        "Precision: of the ones we flagged, how many were right. Recall: of the real ones, how many we found.",
+        "F1 balances the two. Pick the one that matters for the cost of being wrong.",
+        "A confusion matrix shows exactly which way it fails.",
+        "Cross-validation gives a steadier estimate on small data.",
+      ],
+      mistakes: ["Tuning until the test score is good, which turns the test set into training data."],
+      sources: [["scikit-learn: model evaluation", "https://scikit-learn.org/stable/model_selection.html"]],
+      diagram: d.compare("Precision versus recall", "Precision", ["Of flagged, how many are right", "Matters when a false alarm is costly", "Spam filters"], "Recall", ["Of real cases, how many we found", "Matters when a miss is costly", "Fraud detection"]),
+    },
+    {
+      slug: "big-data",
+      title: "Big data tools",
+      group: "Models",
+      depth: "brief",
+      covers: ["Big Data Technologies", "Big Data Concepts", "Hadoop", "Spark", "MPI", "MapReduce", "Parallel Processing"],
+      summary: "Tools for data too large for one machine: split the work, run it in parallel, combine the result.",
+      why: "You will meet Spark the first time a query needs a cluster, and knowing the idea is enough to start.",
+      ideas: [
+        "MapReduce: map each record to a key and value, then reduce by key. The idea behind all of it.",
+        "Spark does the same in memory and is much faster. PySpark is the analyst's entry point.",
+        "Hadoop is the older disk-based system. Still installed in a lot of places.",
+        "Partitioning decides how well any of this scales. Skew ruins it.",
+      ],
+      mistakes: ["Using Spark on 200MB of data, where pandas is faster and simpler."],
+      sources: [["Spark: quick start", "https://spark.apache.org/docs/latest/quick-start.html"]],
+    },
+    {
+      slug: "deep-learning",
+      title: "Deep learning, briefly",
+      group: "Models",
+      depth: "brief",
+      covers: ["Deep Learning (Optional)", "Neural Networks", "CNNs", "RNN", "Tensorflow", "Pytorch", "Image Recognition", "NLP"],
+      summary: "Layers of neurons that learn features from raw data, and the two frameworks everyone uses.",
+      why: "You will consume these models more often than train them, but the vocabulary shows up in every AI product meeting.",
+      ideas: [
+        "A neural network is layers of weighted sums with a non-linear step between them.",
+        "CNNs are for images: they look at small patches and build up.",
+        "RNNs were for sequences; transformers replaced them for most text work.",
+        "PyTorch is the research default. TensorFlow is common in production shops that adopted it earlier.",
+      ],
+      mistakes: ["Training from scratch when a pretrained model already does the job."],
+      sources: [
+        ["PyTorch tutorials", "https://pytorch.org/tutorials/"],
+        ["fast.ai", "https://course.fast.ai/"],
+      ],
+    },
+  ],
+});

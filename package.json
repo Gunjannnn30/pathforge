@@ -5,7 +5,7 @@
   "description": "Pathforge — a gamified learning RPG platform.",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "prisma generate && next build",
+    "build": "prisma generate && tsx scripts/ensure-content.ts && next build",
     "start": "cross-env NODE_ENV=production tsx server.ts",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
@@ -17,6 +17,8 @@
     "db:setup": "node scripts/db.mjs start && prisma migrate deploy && tsx prisma/seed.ts",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
+    "wiki:verify": "tsx scripts/verify-wiki.ts",
+    "content:sync": "tsx scripts/ensure-content.ts",
     "db:studio": "prisma studio"
   },
   "prisma": {
