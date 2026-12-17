@@ -23,6 +23,11 @@ export function LoginForm() {
     });
 
     if (!res.ok) {
+      if (res.status >= 500) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error?.message || "Sign-in is temporarily unavailable. Please try again shortly.");
+        return;
+      }
       setError("Email/username or password is incorrect.");
       return;
     }

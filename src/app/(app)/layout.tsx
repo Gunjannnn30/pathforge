@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/server/auth";
-import { prisma } from "@/lib/prisma";
+import { getDatabaseStatus, prisma } from "@/lib/prisma";
 import { rankForLevel, xpProgress } from "@/server/services/reward";
 import { Avatar } from "@/components/ui";
 import { MobileNav, SideNav } from "@/components/shell/nav";
 import { Starfield } from "@/components/world/world-map";
+import { DatabaseUnavailable } from "@/components/shell/database-unavailable";
 
 export const metadata = { title: "Pathforge" };
 
@@ -14,6 +15,11 @@ export default async function AppShellLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // Without a database there is no session and no progress to show, so say so
+  // plainly instead of redirecting to a sign-in page that cannot work.
+  const database = await getDatabaseStatus();
+  if (!database.reachable) return <DatabaseUnavailable status={database} />;
+
   const user = await getSessionUser();
   if (!user) redirect("/auth/login");
 
