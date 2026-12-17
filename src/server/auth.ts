@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { unauthorized } from "@/lib/errors";
+import { isDatabaseUnavailable } from "@/lib/prisma";
 import {
   SESSION_COOKIE,
   type SessionUser,
@@ -8,12 +9,24 @@ import {
   validateSessionToken,
 } from "@/server/session";
 
-/** For server components, layouts, and server actions. */
+/**
+ * For server components, layouts, and server actions.
+ *
+ * Returns null when the database is missing or down: a page then renders the
+ * "signed out" or "database unavailable" state instead of throwing. Route
+ * handlers use `getRequestUser` below, which keeps the typed error so the API
+ * can answer 503 honestly.
+ */
 export async function getSessionUser(): Promise<SessionUser | null> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  return validateSessionToken(token);
+  try {
+    return await validateSessionToken(token);
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) return null;
+    throw error;
+  }
 }
 
 export async function getSessionToken(): Promise<string | null> {

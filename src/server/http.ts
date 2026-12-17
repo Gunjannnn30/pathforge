@@ -2,11 +2,29 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z, ZodError, type ZodTypeAny } from "zod";
 import { AppError, rateLimited } from "@/lib/errors";
 import { env } from "@/lib/env";
+import { DatabaseUnavailableError, isDatabaseUnavailable } from "@/lib/prisma";
 import { requireRequestUser } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
 import type { SessionUser } from "@/server/session";
 
 export function jsonError(error: unknown): NextResponse {
+  if (error instanceof DatabaseUnavailableError || isDatabaseUnavailable(error)) {
+    console.error("[pathforge:api] database unavailable:", error);
+    const reason = error instanceof DatabaseUnavailableError ? error.reason : "unreachable";
+    return NextResponse.json(
+      {
+        error: {
+          code: "DATABASE_UNAVAILABLE",
+          message:
+            reason === "not_configured"
+              ? "This feature needs a database, and none is configured yet."
+              : "The database is not reachable right now. Please try again shortly.",
+          details: { reason },
+        },
+      },
+      { status: 503 },
+    );
+  }
   if (error instanceof AppError) {
     return NextResponse.json(
       { error: { code: error.code, message: error.message, details: error.details ?? null } },
