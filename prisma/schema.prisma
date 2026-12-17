@@ -115,6 +115,8 @@ model User {
   milestoneCompletions ProjectMilestoneCompletion[]
   roadmapEnrollments RoadmapEnrollment[]
   sessions         Session[]
+  wikiQuizAttempts WikiQuizAttempt[]
+  wikiNotes        WikiNote[]
 
   @@index([username])
   @@index([email])
@@ -480,6 +482,7 @@ model XPTransaction {
   topicId     String?
   assessmentId String?
   challengeId String?
+  wikiQuizId  String?
   createdAt   DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -488,6 +491,7 @@ model XPTransaction {
   @@index([eventId])
   @@index([createdAt])
   @@index([userId, createdAt])
+  @@index([wikiQuizId])
 }
 
 model AchievementDefinition {
@@ -709,6 +713,159 @@ model UserCosmeticInventory {
 
   @@unique([userId, cosmeticItemId])
   @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// The wiki: a personal encyclopaedia of technical subjects.
+//
+// Tracks mirror roadmap.sh roadmaps (structure and topic list only; every
+// explanation is written for Pathforge). A topic is a wiki entry with its own
+// quiz and the learner's own notes. See docs/WIKI.md.
+// ---------------------------------------------------------------------------
+
+model WikiTrack {
+  id          String     @id @default(cuid())
+  slug        String     @unique
+  title       String
+  tagline     String     @default("")
+  description String     @db.Text
+  role        String?
+  theme       String     @default("signal")
+  icon        String     @default("orbit")
+  order       Int        @default(0)
+  difficulty  Difficulty @default(FOUNDATIONAL)
+  // Attribution: which roadmap.sh roadmap the topic tree comes from.
+  sourceName  String     @default("roadmap.sh")
+  sourceUrl   String
+  topicCount  Int        @default(0)
+  isPublished Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  topics WikiTopic[]
+  notes  WikiNote[]
+
+  @@index([order])
+  @@index([isPublished])
+}
+
+model WikiTopic {
+  id           String   @id @default(cuid())
+  slug         String   @unique
+  trackId      String
+  title        String
+  groupTitle   String   @default("Foundations")
+  // How much the entry earns: core entries carry a worked example, brief
+  // entries are honest one-screen entries for small concepts.
+  depth        String   @default("standard")
+  summary      String   @db.Text
+  why          String   @db.Text
+  ideas        Json
+  example      String?  @db.Text
+  code         String?  @db.Text
+  codeLanguage String?
+  mistakes     Json
+  sources      Json
+  // Generated diagram (flow, layers, compare or branch) and "go deeper" links.
+  diagram      Json?
+  seeAlso      Json?
+  // roadmap.sh node labels this entry covers (audited by scripts/verify-wiki.ts).
+  covers       Json
+  readMinutes  Int      @default(4)
+  position     Int      @default(0)
+  // Denormalised text used by the full-text index on this table.
+  searchText   String   @db.Text @default("")
+  isPublished  Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  track WikiTrack @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  quiz  WikiQuiz?
+  notes WikiNote[]
+
+  @@index([trackId, position])
+  @@index([trackId, groupTitle])
+  @@index([depth])
+  @@index([isPublished])
+}
+
+model WikiQuiz {
+  id            String   @id @default(cuid())
+  topicId       String   @unique
+  passingScore  Int      @default(70)
+  xpReward      Int      @default(15)
+  questionCount Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  topic     WikiTopic          @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  questions WikiQuizQuestion[]
+  attempts  WikiQuizAttempt[]
+}
+
+model WikiQuizQuestion {
+  id            String  @id @default(cuid())
+  quizId        String
+  type          String // definition | mistake | identify | applied
+  prompt        String  @db.Text
+  options       Json
+  correctAnswer String  @db.Text
+  explanation   String  @db.Text
+  // Which section of the wiki entry answers this, so a wrong answer can point
+  // back to the paragraph that covers it.
+  sectionKey    String?
+  order         Int     @default(0)
+  points        Int     @default(1)
+
+  quiz WikiQuiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([quizId, order])
+}
+
+model WikiQuizAttempt {
+  id          String   @id @default(cuid())
+  userId      String
+  quizId      String
+  score       Int
+  passed      Boolean
+  answers     Json?
+  feedback    String?  @db.Text
+  xpAwarded   Int      @default(0)
+  attemptedAt DateTime @default(now())
+  completedAt DateTime?
+
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz WikiQuiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([userId, quizId])
+  @@index([userId, attemptedAt])
+}
+
+model WikiNote {
+  id         String   @id @default(cuid())
+  userId     String
+  trackId    String?
+  topicId    String?
+  title      String   @default("Untitled note")
+  body       String   @db.Text
+  searchText String   @db.Text @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  track WikiTrack? @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  topic WikiTopic? @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
+  @@index([userId, topicId])
+  @@index([userId, trackId])
+}
+
+// Records which content build the database holds, so a deploy can tell whether
+// the seed needs to run again without diffing every row.
+model ContentVersion {
+  id       String   @id
+  version  String
+  seededAt DateTime @default(now())
 }
 
 model SeasonalEvent {

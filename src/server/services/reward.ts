@@ -27,6 +27,7 @@ export const XP_POLICY: Record<string, number> = {
   quest_complete: 10,
   review_session: 10,
   roadmap_complete: 200,
+  wiki_quiz_pass: 12,
 } as const;
 
 export type EventType = keyof typeof XP_POLICY | "custom";
@@ -97,6 +98,7 @@ export interface RewardEventInput {
   topicId?: string; // skill node id
   assessmentId?: string;
   challengeId?: string;
+  wikiQuizId?: string;
   milestoneId?: string;
   questId?: string;
 }
@@ -125,6 +127,7 @@ async function resolveAmountAndValidate(
     topicId,
     assessmentId,
     challengeId,
+    wikiQuizId,
     milestoneId,
     questId,
     userId,
@@ -309,6 +312,43 @@ async function resolveAmountAndValidate(
       amount = Number(quest?.rewardXp ?? policy("quest_complete"));
       return { amount, eligible: true };
     }
+    case "wiki_quiz_pass": {
+      if (!wikiQuizId) {
+        return {
+          amount: 0,
+          eligible: false,
+          skipReason: "wiki_quiz_pass requires a quiz.",
+        };
+      }
+      const attempt = await tx.wikiQuizAttempt.findFirst({
+        where: { userId, quizId: wikiQuizId, passed: true },
+        select: { id: true },
+        orderBy: { completedAt: "desc" },
+      });
+      if (!attempt) {
+        return {
+          amount: 0,
+          eligible: false,
+          skipReason: "No passing quiz attempt found.",
+        };
+      }
+      const already = await tx.xPTransaction.findFirst({
+        where: { userId, eventType: "wiki_quiz_pass", wikiQuizId },
+      });
+      if (already) {
+        return {
+          amount: 0,
+          eligible: false,
+          skipReason: "XP already awarded for this quiz.",
+        };
+      }
+      const quiz = await tx.wikiQuiz.findUnique({
+        where: { id: wikiQuizId },
+        select: { xpReward: true },
+      });
+      amount = Number(quiz?.xpReward ?? policy("wiki_quiz_pass"));
+      return { amount, eligible: true };
+    }
     case "review_session": {
       amount = policy("review_session");
       return { amount, eligible: true };
@@ -399,6 +439,7 @@ export async function awardXP(input: RewardEventInput): Promise<RewardResult> {
           topicId: input.topicId,
           assessmentId: input.assessmentId,
           challengeId: input.challengeId,
+          wikiQuizId: input.wikiQuizId,
         },
       });
       const profile = await tx.userGameProfile.findUnique({

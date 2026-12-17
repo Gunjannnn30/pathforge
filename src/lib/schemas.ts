@@ -74,6 +74,24 @@ export const submitAssessmentSchema = z.object({
   idempotencyKey: z.string().min(8).max(128),
 });
 
+export const submitWikiQuizSchema = z.object({
+  quizId: z.string().min(1),
+  answers: z.record(z.string(), z.string().max(2000)),
+  idempotencyKey: z.string().min(8).max(128).optional(),
+});
+
+export const createNoteSchema = z.object({
+  title: z.string().trim().max(120).optional(),
+  body: z.string().min(1, "Write something first.").max(20000, "That note is too long."),
+  topicId: z.string().min(1).optional().nullable(),
+  trackId: z.string().min(1).optional().nullable(),
+});
+
+export const updateNoteSchema = z.object({
+  title: z.string().trim().max(120).optional(),
+  body: z.string().min(1).max(20000).optional(),
+});
+
 export const submitChallengeSchema = z.object({
   challengeId: z.string().min(1),
   submittedWorkReference: z.string().trim().max(500).optional().nullable(),

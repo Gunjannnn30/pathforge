@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BookOpen,
   Compass,
   LayoutDashboard,
   RefreshCcw,
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 const ITEMS = [
   { href: "/hub", label: "Hub", icon: LayoutDashboard },
   { href: "/world", label: "World", icon: Compass },
+  { href: "/wiki", label: "Wiki", icon: BookOpen },
   { href: "/roadmaps", label: "Roadmaps", icon: Route },
   { href: "/quests", label: "Quests", icon: ScrollText },
   { href: "/review", label: "Review", icon: RefreshCcw },
@@ -67,7 +69,7 @@ export function SideNav({ reviewDue }: { reviewDue: number }) {
 export function MobileNav({ reviewDue }: { reviewDue: number }) {
   const pathname = usePathname();
   const items = ITEMS.filter((i) =>
-    ["/hub", "/world", "/quests", "/review", "/profile"].includes(i.href),
+    ["/hub", "/world", "/wiki", "/quests", "/profile"].includes(i.href),
   );
 
   return (
